@@ -91,6 +91,11 @@ CI (`.github/workflows/ci.yml`) runs exactly these:
 cd proto && buf lint && buf format --diff --exit-code
 scripts/check-proto-pin.sh
 docker build -t fastwarc-grpc:ci .
-# run the image on :50060, then
-scripts/smoke.sh localhost:50060
+scripts/ci-smoke.sh fastwarc-grpc:ci
 ```
+
+`scripts/ci-smoke.sh` boots the image under the hardened run flags, waits up
+to 60 s for it to answer over gRPC, and runs `scripts/smoke.sh` with every
+call made inside the server container's network namespace
+(`scripts/grpcurl-in-netns.sh`), so it needs no published host port. Against
+a server you started yourself, `scripts/smoke.sh host:port` still works.

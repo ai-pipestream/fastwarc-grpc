@@ -5,10 +5,23 @@
 # proto/, so this also proves the vendored copy speaks to the server.
 #
 #   scripts/smoke.sh [host:port]          default localhost:50060
+#
+# With GRPCURL_NETNS=<container> set, every call runs inside that
+# container's network namespace (scripts/grpcurl-in-netns.sh), so host:port
+# is as seen from the server container itself (scripts/ci-smoke.sh does
+# this).
 set -euo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 target="${1:-localhost:50060}"
+
+grpcurl() {
+  if [ -n "${GRPCURL_NETNS:-}" ]; then
+    "$root/scripts/grpcurl-in-netns.sh" "$@"
+  else
+    command grpcurl "$@"
+  fi
+}
 
 services="$(grpcurl -plaintext -max-time 10 "$target" list)"
 if ! grep -qx 'fastwarc.v1.WarcService' <<<"$services"; then
