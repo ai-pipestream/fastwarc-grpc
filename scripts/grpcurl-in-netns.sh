@@ -4,7 +4,7 @@
 # network the caller is on (a GitHub VM, a Forgejo job container on its own
 # per-job network, or a job container on the host network).
 #
-#   GRPCURL_NETNS=<container> scripts/grpcurl-in-netns.sh [grpcurl args...]
+#   GRPCURL_NETNS=<container ID or name> scripts/grpcurl-in-netns.sh [grpcurl args...]
 #
 # The probe is a throwaway container created from the server's own image
 # with the local grpcurl binary copied in, so no extra image is pulled and
@@ -14,7 +14,7 @@
 set -euo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-server="${GRPCURL_NETNS:?set GRPCURL_NETNS to the name of the server container}"
+server="${GRPCURL_NETNS:?set GRPCURL_NETNS to the ID or name of the server container}"
 grpcurl_bin="$(command -v grpcurl)" || {
   echo "grpcurl is not on PATH" >&2
   exit 1

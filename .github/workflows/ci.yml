@@ -40,6 +40,9 @@ jobs:
     env:
       # Unique per run: Forgejo runners share one Docker daemon, so a fixed
       # tag could be retagged by a concurrent job between build and smoke.
+      # A tag rather than the bare image ID: two runs that build the same
+      # bytes get the same ID, and removing it by ID would pull the image out
+      # from under the other run; removing a tag only drops this run's name.
       IMAGE: fastwarc-grpc:ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v7

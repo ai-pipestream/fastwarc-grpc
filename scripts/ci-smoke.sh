@@ -4,12 +4,13 @@
 #
 #   scripts/ci-smoke.sh IMAGE
 #
-# The server container gets a name unique to this invocation and publishes
-# no host port, and every gRPC call runs inside its network namespace
-# (scripts/grpcurl-in-netns.sh). So the check does not depend on which
-# network the caller is on, two jobs sharing one Docker daemon cannot
-# collide on a container name or a host port, and the container is removed
-# on exit whatever the outcome.
+# The server container has no chosen name: it is addressed by the ID
+# Docker assigns it. It publishes no host port, and every gRPC call runs
+# inside its network namespace (scripts/grpcurl-in-netns.sh). So the check
+# does not depend on which network the caller is on, two jobs sharing one
+# Docker daemon cannot collide on a container name or a host port (nor
+# remove each other's server), and the container is removed on exit
+# whatever the outcome.
 #
 # Readiness is a gRPC round trip: server reflection listing
 # fastwarc.v1.WarcService, polled once a second up to READY_TIMEOUT_S
@@ -27,17 +28,18 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 image=$1
 port=50060
 ready_timeout_s="${READY_TIMEOUT_S:-60}"
-container="fastwarc-smoke-$$-$RANDOM"
+container=""
 
 cleanup() {
+  [ -n "$container" ] || return 0
   echo "== server log"
   docker logs "$container" 2>&1 || true
   docker rm -f "$container" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
-docker run -d --name "$container" --read-only --cap-drop ALL \
-  --security-opt no-new-privileges "$image" >/dev/null
+container="$(docker run -d --read-only --cap-drop ALL \
+  --security-opt no-new-privileges "$image")"
 export GRPCURL_NETNS="$container"
 
 echo "== waiting up to ${ready_timeout_s}s for reflection to list fastwarc.v1.WarcService"
