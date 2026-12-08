@@ -37,17 +37,24 @@ jobs:
 
   image:
     runs-on: ubuntu-latest
+    env:
+      # Unique per run: Forgejo runners share one Docker daemon, so a fixed
+      # tag could be retagged by a concurrent job between build and smoke.
+      # A tag rather than the bare image ID: two runs that build the same
+      # bytes get the same ID, and removing it by ID would pull the image out
+      # from under the other run; removing a tag only drops this run's name.
+      IMAGE: fastwarc-grpc:ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Log in to Docker Hardened Images (dhi.io)
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: dhi.io
           username: ${{ secrets.DOCKER_USER }}
           password: ${{ secrets.DOCKER_TOKEN }}
       - name: Install grpcurl
         env:
-          GRPCURL_VERSION: 1.9.3
+          GRPCURL_VERSION: 1.9.4
         run: |
           base="https://github.com/fullstorydev/grpcurl/releases/download/v${GRPCURL_VERSION}"
           archive="grpcurl_${GRPCURL_VERSION}_linux_x86_64.tar.gz"
@@ -57,16 +64,15 @@ jobs:
           tar -xzf "$archive" grpcurl
           install -m 0755 grpcurl /usr/local/bin/grpcurl
       - name: Build the image
-        run: docker build -t fastwarc-grpc:ci .
+        id: build
+        run: docker build -t "$IMAGE" .
+      # Boots the image under the hardened run flags, waits (bounded) for the
+      # server to answer over gRPC, runs scripts/smoke.sh, and prints the
+      # server log. Every call runs inside the server container's network
+      # namespace, so it works on a GitHub VM and in a Forgejo job container
+      # on its own per-job network alike.
       - name: Smoke test
-        run: |
-          docker run -d --name fastwarc --read-only --cap-drop ALL \
-            --security-opt no-new-privileges -p 50060:50060 fastwarc-grpc:ci
-          for _ in $(seq 1 30); do
-            grpcurl -plaintext localhost:50060 list >/dev/null 2>&1 && break
-            sleep 1
-          done
-          scripts/smoke.sh localhost:50060
-      - name: Server log
-        if: always()
-        run: docker logs fastwarc || true
+        run: scripts/ci-smoke.sh "$IMAGE"
+      - name: Remove the image
+        if: ${{ always() && steps.build.outcome == 'success' }}
+        run: docker image rm "$IMAGE"
